@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Math Birds</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel for JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Custom Animations */
+    @keyframes shootStone { 0% { transform: translate(var(--startX), var(--startY)) scale(1); } 100% { transform: translate(var(--endX), var(--endY)) scale(0.8); } }
+    @keyframes particle { 0% { transform: rotate(var(--rot)) translate(0); opacity: 1; } 100% { transform: rotate(var(--rot)) translate(100px); opacity: 0; } }
+    @keyframes pop-in { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes fly-across {
+        0% { transform: translateX(-10vw) translateY(0); }
+        50% { transform: translateX(50vw) translateY(-20px); }
+        100% { transform: translateX(110vw) translateY(10px); }
+    }
+    
+    .animate-pop-in { animation: pop-in 0.4s ease-out forwards; }
+    .animate-fly { animation: fly-across 15s linear infinite; }
+    
+    /* Prevent selection */
+    body { user-select: none; -webkit-user-select: none; touch-action: manipulation; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // --- INTERNAL ICONS ---
+    const Icon = ({ children, size = 24, className = "", ...props }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+        {children}
+      </svg>
+    );
+
+    const Play = (props) => <Icon {...props}><polygon points="5 3 19 12 5 21 5 3" /></Icon>;
+    const Home = (props) => <Icon {...props}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></Icon>;
+    const RefreshCw = (props) => <Icon {...props}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></Icon>;
+    const Trophy = (props) => <Icon {...props}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></Icon>;
+    const Heart = (props) => <Icon {...props}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></Icon>;
+    const Zap = (props) => <Icon {...props}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></Icon>;
+    const Shield = (props) => <Icon {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></Icon>;
+    const Flame = (props) => <Icon {...props}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></Icon>;
+    const Maximize = (props) => <Icon {...props}><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></Icon>;
+    const Minimize = (props) => <Icon {...props}><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></Icon>;
+    const Clock = (props) => <Icon {...props}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></Icon>;
+    const ArrowLeft = (props) => <Icon {...props}><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></Icon>;
+    const Volume2 = (props) => <Icon {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></Icon>;
+    const Volume1 = (props) => <Icon {...props}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></Icon>;
+
+    // --- CONFIGURATION & STYLES ---
+    const COLORS = {
+      sky: 'bg-[#90c3d4]',
+      btnPrimary: 'bg-amber-600 hover:bg-amber-700 border-b-4 border-amber-900',
+      card: 'bg-white/90 backdrop-blur-sm',
+    };
+
+    // --- AUDIO URLS ---
+    const BACKSOUND_URL = "https://raw.githubusercontent.com/desiputrianasari-312/angrybirds2/main/angry-birds-theme-song-audiotrimmer.mp3";
+    const CORRECT_SOUND_URL = "https://raw.githubusercontent.com/desiputrianasari-312/menangangrybirds/main/angry-birds-laugh.mp3";
+    const WRONG_SOUND_URL = "https://raw.githubusercontent.com/desiputrianasari-312/kalahangrybirds/main/angry-birds-space-bomb-explosion-sound.mp3";
+    const GAMEOVER_SOUND_URL = "https://raw.githubusercontent.com/desiputrianasari-312/finishgamesangrybirds/main/angry-birds-plush-yeah-sfx.mp3";
+
+    // --- IMAGE PLACEHOLDERS ---
+    const MODE_ICONS = {
+        single: "https://i.imgur.com/I2crIPb.png",
+        battle1: "https://i.imgur.com/I2crIPb.png", 
+        battle2: "https://i.imgur.com/vvx4JrP.png" 
+    };
+
+    const PROJECTILE_BIRDS = [
+        "https://i.imgur.com/I2crIPb.png", "https://i.imgur.com/vvx4JrP.png", "https://i.imgur.com/1KAXSwp.png", "https://i.imgur.com/pSopMSa.png", "https://i.imgur.com/7Rufz13.png"
+    ];
+    const TARGET_PIGS = [
+        "https://i.imgur.com/uNa12gU.png", "https://i.imgur.com/yEEBnk4.png", "https://i.imgur.com/vILNQFE.png", "https://i.imgur.com/JZIBYrM.png"
+    ];
+
+    // --- MATH HELPER ---
+    const MathLabel = ({ content, scale = 1, className = "" }) => {
+        if (!content) return null;
+        const parts = content.toString().split(' ');
+        return (
+            <div className={`flex items-center justify-center gap-2 ${className}`} style={{ transform: `scale(${scale})` }}>
+                {parts.map((part, i) => {
+                    if (part.includes('/') && part.length > 2) {
+                        const [num, den] = part.split('/');
+                        return (
+                            <div key={i} className="inline-flex flex-col items-center align-middle mx-0.5 font-bold leading-none">
+                                <span className="border-b-[3px] border-current w-full text-center px-1 pb-0.5 mb-0.5 block">{num}</span>
+                                <span className="w-full text-center px-1 block">{den}</span>
+                            </div>
+                        );
+                    }
+                    return <span key={i} className="font-bold pt-1">{part === ':' ? '÷' : part}</span>;
+                })}
+            </div>
+        );
+    };
+
+    // --- MATH LOGIC ENGINE ---
+    const generateValue = (topic, difficulty) => {
+        const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+        const simplify = (n, d) => {
+            const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
+            const divisor = gcd(n, d);
+            return [n / divisor, d / divisor];
+        };
+        const fmt = (n, d) => d === 1 ? `${n}` : `${n}/${d}`;
+
+        let qText = "", correct = "", distractors = [];
+        let den, whole, num, d1, d2, n1, n2, finalN, finalD, sN, sD, f1, f2, resN, resD, bases, val, len;
+
+        switch (topic) {
+            case 1:
+                if (difficulty === 'EASY') { den = rand(2, 5); whole = rand(1, 4); num = rand(1, den - 1); }
+                else if (difficulty === 'MEDIUM') { den = rand(4, 12); whole = rand(3, 9); num = rand(1, den - 1); }
+                else { den = rand(10, 25); whole = rand(8, 20); num = rand(1, den - 1); }
+                qText = `${whole * den + num}/${den}`; correct = `${whole} ${num}/${den}`;
+                distractors = [`${whole} ${num + 1}/${den}`, `${whole - 1} ${num}/${den}`, `${whole} ${num}/${den + 1}`, `${whole + 1} ${num}/${den}`];
+                break;
+            case 2:
+                if (difficulty === 'EASY') { den = rand(2, 5); whole = rand(1, 4); num = rand(1, den - 1); }
+                else if (difficulty === 'MEDIUM') { den = rand(4, 12); whole = rand(3, 10); num = rand(1, den - 1); }
+                else { den = rand(9, 20); whole = rand(10, 25); num = rand(1, den - 1); }
+                qText = `${whole} ${num}/${den}`; correct = `${whole * den + num}/${den}`;
+                distractors = [`${(whole * den + num) + 1}/${den}`, `${(whole * den + num)}/${den + 1}`, `${(whole * den + num) - 2}/${den}`, `${(whole * den + num) + 2}/${den}`];
+                break;
+            case 3:
+                if (difficulty === 'EASY') { d1 = rand(3, 9); d2 = d1; n1 = rand(1, d1-1); n2 = rand(1, d1-n1); }
+                else if (difficulty === 'MEDIUM') { d1 = rand(2, 8); d2 = d1 * rand(2, 4); n1 = rand(1, d1-1); n2 = rand(1, d2-1); }
+                else { d1 = rand(4, 15); d2 = rand(4, 15); while(d1===d2 || d1%d2===0 || d2%d1===0) d2=rand(4,15); n1 = rand(1, d1-1); n2 = rand(1, d2-1); }
+                qText = `${n1}/${d1} + ${n2}/${d2}`; finalN = (n1 * d2) + (n2 * d1); finalD = d1 * d2; 
+                [sN, sD] = simplify(finalN, finalD); correct = fmt(sN, sD);
+                distractors = [fmt(sN+1, sD), fmt(sN, sD+1), fmt(Math.abs(sN-1), sD), fmt(sN+2, sD), fmt(sN+1, sD+1)];
+                break;
+            case 4:
+                if (difficulty === 'EASY') { d1 = rand(3, 9); d2 = d1; n1 = rand(2, d1-1); n2 = rand(1, n1-1); qText = `${n1}/${d1} - ${n2}/${d2}`; [sN, sD] = simplify(n1-n2, d1); correct = fmt(sN, sD); }
+                else {
+                    if (difficulty === 'MEDIUM') { d1 = rand(2, 6); d2 = d1 * 2; } else { d1 = rand(3, 12); d2 = rand(3, 12); while(d1===d2) d2=rand(3,12); }
+                    f1 = { n: rand(1, d1-1), d: d1 }; f2 = { n: rand(1, d2-1), d: d2 };
+                    if ((f1.n/f1.d) < (f2.n/f2.d)) { const temp = f1; f1 = f2; f2 = temp; } 
+                    if (f1.n/f1.d === f2.n/f2.d) f1.n += 1; 
+                    qText = `${f1.n}/${f1.d} - ${f2.n}/${f2.d}`; resN = (f1.n * f2.d) - (f2.n * f1.d); resD = f1.d * f2.d;
+                    [sN, sD] = simplify(resN, resD); correct = fmt(sN, sD);
+                }
+                distractors = [fmt(sN+1, sD), fmt(sN, sD+1), fmt(sN+2, sD), fmt(sN, Math.max(2, sD-1))];
+                break;
+            case 5:
+                if (difficulty === 'EASY') { d1 = rand(2, 5); d2 = rand(2, 5); n1 = 1; n2 = rand(1, d2-1); }
+                else if (difficulty === 'MEDIUM') { d1 = rand(3, 10); d2 = rand(3, 10); n1 = rand(1, d1-1); n2 = rand(1, d2-1); }
+                else { d1 = rand(6, 18); d2 = rand(6, 18); n1 = rand(2, d1-1); n2 = rand(2, d2-1); }
+                qText = `${n1}/${d1} x ${n2}/${d2}`; resN = n1 * n2; resD = d1 * d2; [sN, sD] = simplify(resN, resD); correct = fmt(sN, sD);
+                distractors = [fmt(sN+1, sD), fmt(sN, sD+1), fmt(n1+n2, d1+d2), fmt(sN, Math.max(2, sD-1))];
+                break;
+            case 6:
+                if (difficulty === 'EASY') { d1 = rand(2, 5); d2 = d1; n1 = rand(1, d1-1); n2 = rand(1, d1-n1); }
+                else if (difficulty === 'MEDIUM') { d1 = rand(3, 9); d2 = rand(3, 9); n1 = rand(1, d1-1); n2 = rand(1, d2-1); }
+                else { d1 = rand(6, 15); d2 = rand(6, 15); n1 = rand(2, d1-1); n2 = rand(1, d2-1); }
+                qText = `${n1}/${d1} : ${n2}/${d2}`; resN = n1 * d2; resD = d1 * n2; [sN, sD] = simplify(resN, resD); correct = fmt(sN, sD);
+                distractors = [fmt(n1*n2, d1*d2), fmt(sN+1, sD), fmt(sD, sN), fmt(sN+2, sD)];
+                break;
+            case 7:
+                bases = difficulty === 'EASY' ? [2, 4, 5, 10] : difficulty === 'MEDIUM' ? [20, 25, 40, 50] : [8, 16, 125, 200, 250];
+                den = bases[rand(0, bases.length-1)]; num = rand(1, den-1); val = num/den;
+                qText = `${num}/${den}`; correct = val.toString().startsWith('0.') ? val.toString() : val.toFixed(3).replace(/\.?0+$/, "");
+                if(correct.length > 5) correct = val.toFixed(3);
+                distractors = [(val + 0.1).toFixed(correct.length > 3 ? 3 : 1), (val - 0.05).toFixed(correct.length > 3 ? 3 : 2), (val + 0.01).toFixed(correct.length > 3 ? 3 : 2), (val + 0.2).toFixed(1)];
+                break;
+            case 8:
+                if (difficulty === 'EASY') val = rand(1, 9) / 10;
+                else if (difficulty === 'MEDIUM') val = rand(1, 19) * 5 / 100; 
+                else val = rand(1, 30) * 4 / 100;
+                qText = val.toString();
+                let len = qText.split('.')[1]?.length || 1; den = Math.pow(10, len); num = Math.round(val * den);
+                [sN, sD] = simplify(num, den); correct = fmt(sN, sD);
+                distractors = [fmt(sN+1, sD), fmt(sN, sD+2), fmt(sD, sN), fmt(sN+3, sD)];
+                break;
+        }
+        
+        distractors = [...new Set(distractors)].filter(d => d !== correct && d !== "NaN/NaN");
+        while(distractors.length < 3) distractors.push(`${rand(1,5)}/${rand(6,9)}`);
+
+        return { qText, correct, distractors };
+    }
+
+    const createBird = (val, idSuffix, index, totalBirds, isBattle) => {
+        const pigImg = TARGET_PIGS[Math.floor(Math.random() * TARGET_PIGS.length)];
+        
+        // DYNAMIC POSITIONING BASED ON BIRD COUNT
+        let leftPositions;
+        if (isBattle) {
+            // Mode Battle: 4 babi lebih rapat (22, 41, 59, 78) agar tidak terpotong
+            leftPositions = ['22%', '41%', '59%', '78%']; 
+        } else {
+            // Mode Single: 4 babi menyebar rata (15, 38, 62, 85)
+            leftPositions = ['15%', '38%', '62%', '85%'];
+        }
+        
+        const topPos = '30%'; 
+
+        return {
+            id: `bird-${Date.now()}-${idSuffix}`,
+            val: val,
+            top: topPos,
+            left: leftPositions[index % totalBirds], 
+            isHit: false,
+            img: pigImg,
+            zoneIndex: index,
+        };
+    };
+
+    // Modified to accept optionCount (default 4)
+    const generateQuestion = (topic, difficulty, optionCount = 4, isBattle = false) => {
+      const { qText, correct, distractors } = generateValue(topic, difficulty);
+      const chosenDistractors = distractors.sort(() => 0.5 - Math.random()).slice(0, optionCount - 1);
+      const options = [correct, ...chosenDistractors].sort(() => Math.random() - 0.5);
+      
+      const birds = options.map((opt, i) => createBird(opt, i, i, optionCount, isBattle));
+      
+      return { q: qText, a: correct, birds, extraDistractors: distractors, topic, difficulty };
+    };
+
+    // --- COMPONENTS ---
+    const Confetti = () => {
+        const particles = [...Array(50)].map((_, i) => {
+            const style = {
+                left: `${Math.random() * 100}%`,
+                animationDelay: `${Math.random() * 2}s`,
+                animationDuration: `${2 + Math.random() * 3}s`,
+                backgroundColor: ['#f00', '#0f0', '#00f', '#ff0', '#0ff', '#f0f'][Math.floor(Math.random() * 6)]
+            };
+            return <div key={i} className="absolute top-0 w-3 h-3 rounded-sm opacity-0 animate-fall z-50" style={style}></div>
+        });
+        return <div className="absolute inset-0 pointer-events-none overflow-hidden">{particles}</div>;
+    };
+
+    const BirdIcon = ({ scale = 1, type = 'red' }) => (
+        <div style={{ transform: `scale(${scale})` }} className="relative w-12 h-12">
+            <div className={`w-12 h-12 ${type === 'yellow' ? 'bg-yellow-400' : 'bg-red-500'} rounded-full border-2 border-black relative shadow-sm`}>
+                <div className="absolute top-2 right-2 w-3 h-3 bg-white rounded-full border border-black"><div className="w-1 h-1 bg-black rounded-full ml-0.5 mt-0.5"></div></div>
+                <div className="absolute top-2 left-2 w-3 h-3 bg-white rounded-full border border-black"><div className="w-1 h-1 bg-black rounded-full ml-0.5 mt-0.5"></div></div>
+                <div className="absolute top-6 left-1/2 -translate-x-1/2 w-3 h-3 bg-yellow-400 border border-black rotate-45"></div>
+            </div>
+        </div>
+    );
+
+    const Explosion = ({ x, y, label }) => (
+        <div className="absolute pointer-events-none z-50" style={{ left: x, top: y }}>
+           <div className={`absolute -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full animate-[ping_0.5s_ease-out_forwards] opacity-75 ${label === 'YAY!' ? 'bg-green-400' : 'bg-red-400'}`}></div>
+           <div className="absolute -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-white rounded-full animate-[ping_0.3s_ease-out_forwards]"></div>
+           <div className={`absolute -translate-x-1/2 -translate-y-20 animate-bounce font-black text-4xl drop-shadow-[0_4px_0_#000] whitespace-nowrap ${label === 'YAY!' ? 'text-green-500' : 'text-red-500'}`}>{label}</div>
+        </div>
+    );
+
+    const ProjectileBird = ({ startX, startY, endX, endY, img }) => (
+        <img src={img} alt="projectile" className="absolute w-24 h-24 object-contain z-50 drop-shadow-xl" 
+            style={{
+                '--startX': `${startX}px`, '--startY': `${startY}px`,
+                '--endX': `${endX}px`, '--endY': `${endY}px`,
+                animation: 'shootStone 0.4s linear forwards'
+            }} />
+    );
+
+    const BirdTarget = ({ text, onClick, style, birdData, isBattle, hidden }) => {
+      if (hidden) return null;
+      
+      const imgClass = isBattle ? "w-16 h-16" : "w-24 h-24";
+      const boxClass = isBattle ? "min-w-[40px] px-1 py-0.5 border-2 text-xs" : "min-w-[80px] p-2 border-4 text-xl";
+      const textClass = isBattle ? "text-[#5c4033] text-xs font-bold" : "text-[#5c4033] text-xl";
+
+      return (
+        <button 
+          onClick={onClick}
+          className={`absolute transition-transform hover:scale-110 active:scale-95 group z-20 cursor-crosshair animate-pop-in -translate-x-1/2`} 
+          style={{ ...style }}
+        >
+          <div className="relative flex flex-col items-center">
+            <img src={birdData.img} alt="Target Pig" className={`${imgClass} object-contain drop-shadow-lg`} />
+            <div className={`-mt-2 bg-[#deb887] border-[#8b4513] rounded-lg shadow-md transform -rotate-2 group-hover:rotate-0 transition-transform relative z-30 flex justify-center items-center ${boxClass}`}>
+                <MathLabel content={text} className={textClass} />
+            </div>
+          </div>
+        </button>
+      );
+    };
+
+    const Slingshot = ({ className, id, birdImg }) => (
+      <div id={id} className={`relative w-40 h-52 ${className} z-30`}>
+         <img src="https://i.imgur.com/nDk7Qf4.png" alt="Slingshot" className="w-full h-full object-contain" />
+        <div className="absolute top-2 left-1/2 -translate-x-1/2 flex justify-center items-center">
+           {birdImg && <img src={birdImg} className="w-20 h-20 object-contain drop-shadow-md relative z-40 transform -rotate-6" alt="ready" />}
+        </div>
+      </div>
+    );
+
+    // --- MAIN APP ---
+    function App() {
+      const [screen, setScreen] = useState('MENU');
+      const [mode, setMode] = useState('SINGLE'); 
+      const [topic, setTopic] = useState(1);
+      const [difficulty, setDifficulty] = useState('MEDIUM'); 
+      const [isFullscreen, setIsFullscreen] = useState(false);
+      const [imgError, setImgError] = useState({});
+      const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+      const [volume, setVolume] = useState(0.5); 
+      
+      const audioRef = useRef(null);
+      const [spGame, setSpGame] = useState(null); 
+      const [p1Game, setP1Game] = useState(null);
+      const [p2Game, setP2Game] = useState(null);
+      const [spScore, setSpScore] = useState(0);
+      const [spLives, setSpLives] = useState(5);
+      const [gameTimer, setGameTimer] = useState(180); 
+      const [p1Score, setP1Score] = useState(0);
+      const [p1Lives, setP1Lives] = useState(5); 
+      const [p2Score, setP2Score] = useState(0);
+      const [p2Lives, setP2Lives] = useState(5); 
+      const [battleTimer, setBattleTimer] = useState(120); 
+      const [p1BirdIdx, setP1BirdIdx] = useState(0);
+      const [p2BirdIdx, setP2BirdIdx] = useState(0);
+      const [projectiles, setProjectiles] = useState([]); 
+      const [explosions, setExplosions] = useState([]); 
+      const [isShooting, setIsShooting] = useState(false); 
+
+      useEffect(() => {
+        audioRef.current = new Audio(BACKSOUND_URL);
+        audioRef.current.loop = true;
+        audioRef.current.volume = volume;
+
+        const handleUserInteraction = () => {
+            if (audioRef.current && audioRef.current.paused) {
+                audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {});
+            }
+        };
+        audioRef.current.play().then(() => setIsMusicPlaying(true)).catch(() => {
+             document.addEventListener('click', handleUserInteraction);
+             document.addEventListener('touchstart', handleUserInteraction);
+        });
+
+        return () => {
+            if(audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+            document.removeEventListener('click', handleUserInteraction);
+            document.removeEventListener('touchstart', handleUserInteraction);
+        };
+      }, []);
+
+      const adjustVolume = (delta) => {
+        const newVolume = Math.min(Math.max(volume + delta, 0), 1);
+        setVolume(newVolume);
+        if(audioRef.current) { audioRef.current.volume = newVolume; }
+      };
+
+      const startMusic = () => {
+          if (audioRef.current && !isMusicPlaying) {
+              audioRef.current.play().catch(() => {});
+              setIsMusicPlaying(true);
+          }
+      };
+
+      const playSfx = (url) => {
+        const audio = new Audio(url);
+        audio.volume = volume; 
+        audio.play().catch(() => {}); 
+      };
+
+      useEffect(() => {
+        if (screen === 'GAMEOVER') {
+          if (audioRef.current) { audioRef.current.pause(); setIsMusicPlaying(false); }
+          const finishAudio = new Audio(GAMEOVER_SOUND_URL);
+          finishAudio.volume = volume;
+          finishAudio.play().catch(() => {});
+        }
+      }, [screen, volume]);
+
+      useEffect(() => {
+        let timer;
+        if (screen === 'GAME') {
+            if (mode === 'BATTLE' && battleTimer > 0) {
+                timer = setInterval(() => setBattleTimer(t => t - 1), 1000);
+            }
+            if (mode === 'BATTLE' && battleTimer === 0) setScreen('GAMEOVER');
+        }
+        return () => clearInterval(timer);
+      }, [screen, mode, battleTimer]);
+
+      const toggleFullScreen = () => {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+            setIsFullscreen(true);
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+                setIsFullscreen(false);
+            }
+        }
+      };
+
+      const startGame = (selectedDifficulty) => {
+        setDifficulty(selectedDifficulty);
+        setScreen('GAME');
+        setProjectiles([]);
+        setExplosions([]);
+        setP1BirdIdx(0);
+        setP2BirdIdx(0);
+
+        let battleDur = 90;
+        if (selectedDifficulty === 'EASY') battleDur = 150;
+        if (selectedDifficulty === 'MEDIUM') battleDur = 120;
+        if (selectedDifficulty === 'HARD') battleDur = 120;
+
+        if (mode === 'SINGLE') {
+          setSpScore(0); setSpLives(5); setGameTimer(9999); 
+          // Single mode: 4 options
+          setSpGame(generateQuestion(topic, selectedDifficulty, 4, false));
+        } else {
+          setP1Score(0); setP1Lives(5); setP2Score(0); setP2Lives(5); setBattleTimer(battleDur); 
+          // Battle mode: 4 options, pass isBattle=true
+          setP1Game(generateQuestion(topic, selectedDifficulty, 4, true));
+          setP2Game(generateQuestion(topic, selectedDifficulty, 4, true));
+        }
+      };
+
+      const handleShoot = (e, player, bird, gameState, setGameState, setScore, setLives) => {
+        if (isShooting) return;
+        setIsShooting(true);
+        const clickX = e.clientX;
+        const clickY = e.clientY;
+        let startX = window.innerWidth / 2;
+        let startY = window.innerHeight - 150; 
+        
+        if (mode === 'BATTLE') {
+            if (player === 1) startX = window.innerWidth * 0.25;
+            else startX = window.innerWidth * 0.75;
+            startY = window.innerHeight - 150; 
+        }
+
+        const birdImg = player === 1 ? PROJECTILE_BIRDS[p1BirdIdx] : PROJECTILE_BIRDS[p2BirdIdx];
+        if (player === 1) setP1BirdIdx(prev => (prev + 1) % PROJECTILE_BIRDS.length);
+        else setP2BirdIdx(prev => (prev + 1) % PROJECTILE_BIRDS.length);
+
+        const projectileId = Date.now();
+        setProjectiles(prev => [...prev, { id: projectileId, startX, startY, endX: clickX, endY: clickY, img: birdImg }]);
+
+        setTimeout(() => {
+            setProjectiles(prev => prev.filter(p => p.id !== projectileId));
+            const isCorrect = bird.val === gameState.a;
+            const explosionLabel = isCorrect ? "YAY!" : "OOPS!";
+            const explodeId = Date.now();
+            setExplosions(prev => [...prev, { id: explodeId, x: clickX, y: clickY, label: explosionLabel }]);
+            setTimeout(() => setExplosions(prev => prev.filter(e => e.id !== explodeId)), 800);
+
+            if (isCorrect) {
+                playSfx(CORRECT_SOUND_URL);
+                if (mode === 'SINGLE') setSpScore(s => s + 10);
+                else {
+                    if(player === 1) setP1Score(s => s + 10);
+                    else setP2Score(s => s + 10);
+                }
+                
+                // WIN CONDITION: 100 POINTS
+                 if (mode === 'SINGLE') {
+                     if (spScore + 10 >= 100) { setTimeout(() => setScreen('GAMEOVER'), 1000); return; }
+                } else {
+                     if (player === 1 && p1Score + 10 >= 100) { setTimeout(() => setScreen('GAMEOVER'), 1000); return; }
+                     if (player === 2 && p2Score + 10 >= 100) { setTimeout(() => setScreen('GAMEOVER'), 1000); return; }
+                }
+
+            } else {
+                playSfx(WRONG_SOUND_URL);
+                // DEDUCT LIVES FOR WRONG ANSWER
+                if (mode === 'SINGLE') {
+                    if (setLives) {
+                        setLives(l => {
+                            const newLives = l - 1;
+                            if (newLives <= 0) setTimeout(() => setScreen('GAMEOVER'), 500);
+                            return newLives;
+                        });
+                    }
+                } else {
+                    if (player === 1) {
+                         setP1Lives(l => {
+                            const newLives = l - 1;
+                            if (newLives <= 0) setTimeout(() => setScreen('GAMEOVER'), 500);
+                            return newLives;
+                         });
+                    } else {
+                         setP2Lives(l => {
+                            const newLives = l - 1;
+                            if (newLives <= 0) setTimeout(() => setScreen('GAMEOVER'), 500);
+                            return newLives;
+                         });
+                    }
+                }
+            }
+            
+            // ALWAYS REFRESH QUESTION (Correct or Wrong)
+            setTimeout(() => {
+                const optionsCount = 4;
+                if (mode === 'SINGLE') setSpGame(generateQuestion(gameState.topic, gameState.difficulty, optionsCount, false));
+                else {
+                    if(player === 1) setP1Game(generateQuestion(gameState.topic, gameState.difficulty, optionsCount, true));
+                    else setP2Game(generateQuestion(gameState.topic, gameState.difficulty, optionsCount, true));
+                }
+                setIsShooting(false);
+            }, 500);
+            
+        }, 400); 
+      };
+
+      const handleImgError = (key) => { setImgError(prev => ({ ...prev, [key]: true })); };
+
+      const renderMainMenu = () => (
+          <div className="w-full h-full flex flex-col items-center justify-center relative bg-gradient-to-b from-green-300 to-green-600">
+              <div className="flex-1 flex flex-col items-center justify-center space-y-4 pt-10">
+                  <h1 className="text-6xl md:text-8xl font-black text-white drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)] tracking-wider">MATH BIRDS</h1>
+                  <div className="bg-white/20 backdrop-blur-md px-8 py-3 rounded-full border-2 border-white/50 shadow-lg">
+                      <h2 className="text-2xl md:text-4xl font-bold text-white drop-shadow-md text-center">Operasi Hitung Pecahan dan Desimal</h2>
+                  </div>
+              </div>
+              <div className="absolute top-20 left-20 animate-bounce pointer-events-none"><img src={MODE_ICONS.single} className="w-24 h-24 drop-shadow-lg" /></div>
+              <div className="absolute bottom-40 right-20 animate-bounce pointer-events-none" style={{animationDelay: '1s'}}><img src={MODE_ICONS.battle2} className="w-20 h-20 drop-shadow-lg transform scale-x-[-1]" /></div>
+              <div className="absolute top-32 left-[-100px] animate-fly pointer-events-none z-0"><img src={MODE_ICONS.battle1} className="w-16 h-16 opacity-80" /></div>
+              <div className="flex flex-col items-center justify-center h-full w-full relative z-20 pb-20">
+                <button onClick={() => { startMusic(); setScreen('MODE'); }} className={`px-12 py-6 text-4xl font-black text-white rounded-3xl shadow-[0_8px_0_rgb(120,53,15)] transform transition hover:scale-105 active:scale-95 active:shadow-[0_4px_0_rgb(120,53,15)] active:translate-y-1 ${COLORS.btnPrimary}`}>
+                    <div className="flex items-center gap-4"><Play size={40} fill="currentColor" /> MULAI</div>
+                </button>
+             </div>
+              <div className="absolute bottom-4 text-white font-semibold text-lg md:text-xl drop-shadow-md">Created by: Desi Putrianasari, M.Pd.</div>
+          </div>
+      );
+
+      const renderModeSelect = () => (
+        <div className="flex flex-col items-center justify-center h-full space-y-2 z-20 relative">
+          <h2 className="text-5xl font-black text-green-600 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] mb-2">PILIH MODE</h2>
+          <div className="flex gap-8">
+            <button onClick={() => { setMode('SINGLE'); setScreen('TOPIC'); }} className={`w-52 h-64 rounded-3xl p-4 flex flex-col items-center justify-center gap-2 transition hover:-translate-y-2 hover:shadow-2xl ${COLORS.card} border-4 border-orange-500`}>
+              <div className="h-32 w-full flex items-center justify-center mb-2"><img src={MODE_ICONS.single} className={`h-full object-contain`} /></div>
+              <div className="flex flex-col items-center -mt-1"><span className="text-2xl font-bold text-slate-700 uppercase">SINGLE</span><span className="text-lg font-bold text-orange-600">1 PEMAIN</span></div>
+            </button>
+            <button onClick={() => { setMode('BATTLE'); setScreen('TOPIC'); }} className={`w-52 h-64 rounded-3xl p-4 flex flex-col items-center justify-center gap-2 transition hover:-translate-y-2 hover:shadow-2xl ${COLORS.card} border-4 border-blue-500`}>
+              <div className="h-32 w-full flex items-center justify-center gap-2 mb-2"><img src={MODE_ICONS.battle1} className={`h-24 w-24 object-contain`} /><img src={MODE_ICONS.battle2} className={`h-24 w-24 object-contain scale-x-[-1]`} /></div>
+              <div className="flex flex-col items-center -mt-1"><span className="text-2xl font-bold text-slate-700 uppercase">BATTLE</span><span className="text-lg font-bold text-blue-600">2 PEMAIN</span></div>
+            </button>
+          </div>
+          <button onClick={() => setScreen('MENU')} className="-mt-4 px-8 py-3 text-xl font-bold text-white rounded-xl shadow-lg transform transition hover:scale-105 active:scale-95 bg-orange-500 hover:bg-orange-600 border-b-4 border-orange-700 flex items-center gap-2"><ArrowLeft size={24} /> Kembali</button>
+        </div>
+      );
+
+      const renderTopicSelect = () => {
+        const topics = [
+            { id: 1, label: "Pecahan Biasa → Campuran", ex: "7/2 → 3 1/2" },
+            { id: 2, label: "Pecahan Campuran → Biasa", ex: "2 1/3 → 7/3" },
+            { id: 3, label: "Penjumlahan Pecahan", ex: "1/2 + 1/3" },
+            { id: 4, label: "Pengurangan Pecahan", ex: "3/4 - 1/2" },
+            { id: 5, label: "Perkalian Pecahan", ex: "1/2 x 1/3" },
+            { id: 6, label: "Pembagian Pecahan", ex: "1/2 : 1/4" },
+            { id: 7, label: "Pecahan → Desimal", ex: "1/2 → 0.5" },
+            { id: 8, label: "Desimal → Pecahan", ex: "0.25 → 1/4" },
+        ];
+        return (
+          <div className="flex flex-col items-center justify-center h-full px-8 z-20 relative overflow-y-auto py-8">
+            <h2 className="text-4xl font-black text-green-600 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] mb-8 shrink-0">PILIH MATERI</h2>
+            <div className="grid grid-cols-4 gap-4 w-full max-w-5xl">
+              {topics.map(t => (
+                <button key={t.id} onClick={() => { setTopic(t.id); setScreen('DIFFICULTY'); }} className="bg-white/90 border-b-8 border-gray-300 rounded-xl p-3 hover:bg-white hover:border-orange-400 active:border-b-0 active:translate-y-2 transition-all flex flex-col items-center gap-2 h-24 justify-center">
+                  <span className="text-lg font-bold text-slate-800 text-center leading-tight">{t.label}</span>
+                  <span className="text-xs font-mono bg-orange-100 text-orange-800 px-2 py-1 rounded">{t.ex}</span>
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setScreen('MODE')} className="mt-4 px-8 py-3 text-xl font-bold text-white rounded-xl shadow-lg transform transition hover:scale-105 active:scale-95 bg-orange-500 hover:bg-orange-600 border-b-4 border-orange-700 flex items-center gap-2 shrink-0"><ArrowLeft size={24} /> Kembali</button>
+          </div>
+        );
+      };
+
+      const renderDifficultySelect = () => {
+          return (
+            <div className="flex flex-col items-center justify-center h-full space-y-4 z-20 relative">
+              <h2 className="text-5xl font-black text-green-600 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] mb-8">PILIH TINGKAT KESULITAN</h2>
+              <div className="flex gap-8">
+                <button onClick={() => startGame('EASY')} className={`w-52 h-52 rounded-3xl p-4 flex flex-col items-center justify-center gap-4 transition hover:-translate-y-2 hover:shadow-2xl bg-green-100 border-4 border-green-500`}>
+                  <Shield size={40} className="text-green-500" /><span className="text-3xl font-bold text-green-700 uppercase">EASY</span><span className="text-lg font-bold text-green-600">Mudah</span>
+                </button>
+                <button onClick={() => startGame('MEDIUM')} className={`w-52 h-52 rounded-3xl p-4 flex flex-col items-center justify-center gap-4 transition hover:-translate-y-2 hover:shadow-2xl bg-yellow-100 border-4 border-yellow-500`}>
+                  <Zap size={40} className="text-yellow-500" /><span className="text-3xl font-bold text-yellow-700 uppercase">MEDIUM</span><span className="text-lg font-bold text-yellow-600">Sedang</span>
+                </button>
+                <button onClick={() => startGame('HARD')} className={`w-52 h-52 rounded-3xl p-4 flex flex-col items-center justify-center gap-4 transition hover:-translate-y-2 hover:shadow-2xl bg-red-100 border-4 border-red-500`}>
+                  <Flame size={40} className="text-red-500" /><span className="text-3xl font-bold text-red-700 uppercase">HARD</span><span className="text-lg font-bold text-red-600">Sulit</span>
+                </button>
+              </div>
+              <button onClick={() => setScreen('TOPIC')} className="mt-4 px-8 py-3 text-xl font-bold text-white rounded-xl shadow-lg transform transition hover:scale-105 active:scale-95 bg-orange-500 hover:bg-orange-600 border-b-4 border-orange-700 flex items-center gap-2"><ArrowLeft size={24} /> Kembali</button>
+            </div>
+          );
+      };
+
+      const renderSingleGame = () => (
+        <div className="relative w-full h-full flex flex-col">
+          <div className="absolute top-0 w-full p-4 z-40 flex justify-between items-start pointer-events-none">
+            <div className="flex items-center gap-4 pointer-events-auto">
+                <button onClick={() => setScreen('MENU')} className="bg-white/50 p-2 rounded-full hover:bg-white w-12 h-12 flex items-center justify-center transition-colors shadow-lg"><Home size={24} /></button>
+                <div className="bg-black/30 px-3 py-1 rounded-full backdrop-blur-sm text-white font-bold text-sm">{difficulty}</div>
+            </div>
+            {/* Center Top: Lives & Score (Side-by-side) */}
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 pointer-events-auto flex items-center gap-4">
+                <div className="flex gap-1 items-center bg-black/40 px-4 py-2 rounded-full backdrop-blur-sm shadow-md">
+                    {[...Array(5)].map((_, i) => (
+                        <Heart key={i} size={24} className={`${i < spLives ? 'fill-red-500 text-red-600' : 'fill-gray-500 text-gray-700'} drop-shadow-md`} />
+                    ))}
+                </div>
+                 <div className="text-2xl font-black text-yellow-400 drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)] bg-black/40 px-6 py-1 rounded-full backdrop-blur-sm shadow-md border-2 border-yellow-600/30">SKOR: {spScore}</div>
+            </div>
+          </div>
+          <div className="absolute inset-0 top-0 bottom-40 z-20 overflow-hidden">
+             <div className="absolute inset-x-0 top-0 h-[60%]">
+                 {spGame?.birds.map((bird) => (
+                     <BirdTarget key={bird.id} text={bird.val} birdData={bird} hidden={bird.isHit} style={{ top: bird.top, left: bird.left }} onClick={(e) => handleShoot(e, 1, bird, spGame, setSpGame, setSpScore, setSpLives)} />
+                 ))}
+             </div>
+          </div>
+          <div className="absolute inset-0 z-50 pointer-events-none overflow-hidden">
+              {projectiles.map(p => <ProjectileBird key={p.id} {...p} />)}
+              {explosions.map(e => <Explosion key={e.id} x={e.x} y={e.y} label={e.label} />)}
+          </div>
+          <div className="absolute bottom-0 w-full h-auto z-30 flex flex-col items-center justify-end pb-2">
+              <div className="mb-0 bg-[#deb887] border-4 border-[#8b4513] px-4 py-1 rounded-lg shadow-xl relative z-40 transform hover:scale-105 transition-transform flex items-center justify-center min-w-[100px]">
+                 <div className="text-[#5c4033] text-lg font-bold"><MathLabel content={spGame?.q} /></div>
+                 <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[15px] border-l-transparent border-t-[15px] border-t-[#8b4513] border-r-[15px] border-r-transparent"></div>
+              </div>
+              <Slingshot id="slingshot-1" birdImg={PROJECTILE_BIRDS[p1BirdIdx]} />
+          </div>
+           <div className="absolute bottom-4 left-4 bg-white/80 p-2 rounded-lg text-sm font-bold text-slate-600 z-50 pointer-events-none">
+                 Tembak Jawaban
+          </div>
+        </div>
+      );
+
+      const renderBattleGame = () => (
+        <div className="flex h-full w-full relative">
+          <div className="absolute inset-0 z-50 pointer-events-none overflow-hidden">
+              {projectiles.map(p => <ProjectileBird key={p.id} {...p} />)}
+              {explosions.map(e => <Explosion key={e.id} x={e.x} y={e.y} label={e.label} />)}
+          </div>
+          <div className="absolute left-1/2 top-0 bottom-0 w-2 bg-black z-30"></div>
+          <button onClick={() => setScreen('MENU')} className="absolute left-4 top-4 z-50 bg-white/50 p-2 rounded-full hover:bg-white text-slate-800 transition-colors shadow-lg"><Home size={24} /></button>
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-start gap-2 z-40 w-full justify-center">
+             <div className="flex flex-col items-center gap-1">
+                 <div className="bg-white/90 border-2 border-red-500 rounded-xl p-1 px-3 flex flex-col items-center min-w-[70px] shadow-lg"><span className="font-bold text-red-500 text-xs">P1</span><span className="text-lg font-black">{p1Score}</span></div>
+                  <div className="flex gap-0.5 bg-black/30 p-1 rounded-full">{[...Array(5)].map((_, i) => (<Heart key={i} size={12} className={`${i < p1Lives ? 'fill-red-500 text-red-600' : 'fill-gray-500 text-gray-700'}`} />))}</div>
+             </div>
+             <div className="bg-white border-4 border-black rounded-full w-14 h-14 flex flex-col items-center justify-center shadow-xl z-50 mx-2"><span className={`text-lg font-black ${battleTimer < 10 ? 'text-red-600' : 'text-slate-800'}`}>{battleTimer}</span></div>
+             <div className="flex flex-col items-center gap-1">
+                 <div className="bg-white/90 border-2 border-blue-500 rounded-xl p-1 px-3 flex flex-col items-center min-w-[70px] shadow-lg"><span className="font-bold text-blue-500 text-xs">P2</span><span className="text-lg font-black">{p2Score}</span></div>
+                  <div className="flex gap-0.5 bg-black/30 p-1 rounded-full">{[...Array(5)].map((_, i) => (<Heart key={i} size={12} className={`${i < p2Lives ? 'fill-blue-500 text-red-600' : 'fill-gray-500 text-gray-700'}`} />))}</div>
+             </div>
+          </div>
+          {/* PLAYER 1 */}
+          <div className="w-1/2 h-full relative overflow-hidden border-r-4 border-black/20">
+            <div className="absolute inset-0 top-0 bottom-40 z-20">
+                <div className="absolute inset-x-0 top-0 h-[60%]">
+                    {p1Game?.birds.map((bird) => (
+                    <BirdTarget 
+                        key={bird.id} 
+                        text={bird.val} 
+                        isBattle={true} 
+                        birdData={bird} 
+                        hidden={bird.isHit} 
+                        /* FIX: Menggunakan bird.left langsung tanpa kondisi aneh yang membuat menumpuk */
+                        style={{ top: bird.top, left: bird.left }} 
+                        onClick={(e) => handleShoot(e, 1, bird, p1Game, setP1Game, setP1Score, setP1Lives)} 
+                    />
+                    ))}
+                </div>
+            </div>
+            <div className="absolute bottom-0 w-full flex flex-col items-center justify-end pb-4 z-30">
+                <div className="-mb-6 bg-[#deb887] border-4 border-[#8b4513] px-3 py-1 rounded-lg shadow-lg flex justify-center items-center min-w-[100px] relative z-40">
+                     <div className="text-[#5c4033] text-lg font-bold"><MathLabel content={p1Game?.q} /></div>
+                </div>
+                <div className="-mt-0"><Slingshot id="slingshot-p1" birdImg={PROJECTILE_BIRDS[p1BirdIdx]} className="scale-75 origin-bottom" /></div>
+            </div>
+             {/* P1 Name Bottom */}
+             <div className="absolute bottom-12 left-4 z-20 text-red-600 font-black text-xl drop-shadow-md opacity-80">P1</div>
+          </div>
+          {/* PLAYER 2 */}
+          <div className="w-1/2 h-full relative overflow-hidden">
+            <div className="absolute inset-0 top-0 bottom-40 z-20">
+                 <div className="absolute inset-x-0 top-0 h-[60%]">
+                    {p2Game?.birds.map((bird) => (
+                    <BirdTarget 
+                        key={bird.id} 
+                        text={bird.val} 
+                        isBattle={true} 
+                        birdData={bird} 
+                        hidden={bird.isHit} 
+                        /* FIX: Menggunakan bird.left langsung tanpa kondisi aneh yang membuat menumpuk */
+                        style={{ top: bird.top, left: bird.left }} 
+                        onClick={(e) => handleShoot(e, 2, bird, p2Game, setP2Game, setP2Score, setP2Lives)} 
+                    />
+                    ))}
+                </div>
+            </div>
+            <div className="absolute bottom-0 w-full flex flex-col items-center justify-end pb-4 z-30">
+                <div className="mb-0 bg-[#deb887] border-4 border-[#8b4513] px-3 py-1 rounded-lg shadow-lg flex justify-center items-center min-w-[100px]">
+                     <div className="text-[#5c4033] text-lg font-bold"><MathLabel content={p2Game?.q} /></div>
+                </div>
+                <Slingshot id="slingshot-p2" birdImg={PROJECTILE_BIRDS[p2BirdIdx]} className="scale-75 origin-bottom" />
+            </div>
+             {/* P2 Name Bottom */}
+             <div className="absolute bottom-12 right-4 z-20 text-blue-600 font-black text-xl drop-shadow-md opacity-80">P2</div>
+          </div>
+        </div>
+      );
+
+      const renderGameOver = () => (
+        <div className="flex flex-col items-center justify-center h-full space-y-6 animate-zoom-in z-50 relative">
+            {/* CONFETTI EFFECT */}
+            <Confetti />
+            <div className="bg-white/95 p-6 rounded-3xl shadow-[0_0_50px_rgba(255,215,0,0.8)] border-[6px] border-yellow-400 text-center max-w-sm w-full backdrop-blur-md relative z-10 transform hover:scale-105 transition-transform duration-300">
+                <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-yellow-100 rounded-full p-3 border-4 border-yellow-400 shadow-xl"><Trophy size={50} className="text-yellow-600 animate-pulse" fill="currentColor" /></div>
+                <div className="mt-6 space-y-3">
+                    <h2 className="text-4xl font-black text-slate-800 drop-shadow-sm tracking-wide">SELESAI!</h2>
+                    {mode === 'SINGLE' ? (
+                        <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-3 rounded-xl border-2 border-orange-300 shadow-inner">
+                            <p className="text-sm text-slate-500 font-bold mb-1 uppercase tracking-widest">Skor Akhir</p>
+                            <div className="text-6xl font-black text-orange-600 drop-shadow-lg">{spScore}</div>
+                        </div>
+                    ) : (
+                        <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-3 rounded-xl border-2 border-blue-300 shadow-inner">
+                            <div className="flex justify-center gap-4 mb-3">
+                                <div className="text-center bg-white p-2 rounded-lg shadow-sm border border-slate-200 min-w-[90px]"><p className="font-bold text-red-500 text-xs mb-1">P1</p><p className="text-2xl font-black text-slate-800">{p1Score}</p></div>
+                                <div className="flex items-center text-slate-400 font-bold">VS</div>
+                                <div className="text-center bg-white p-2 rounded-lg shadow-sm border border-slate-200 min-w-[90px]"><p className="font-bold text-blue-500 text-xs mb-1">P2</p><p className="text-2xl font-black text-slate-800">{p2Score}</p></div>
+                            </div>
+                            <div className="text-lg font-black text-white bg-purple-500 py-1.5 rounded-lg shadow-md uppercase tracking-wider">
+                               {(() => {
+                                   if (p1Score > p2Score) return "PEMAIN 1 MENANG!";
+                                   if (p2Score > p1Score) return "PEMAIN 2 MENANG!";
+                                   if (p1Lives > p2Lives) return "PEMAIN 1 MENANG (SISA NYAWA)!";
+                                   if (p2Lives > p1Lives) return "PEMAIN 2 MENANG (SISA NYAWA)!";
+                                   return "SERI!";
+                               })()}
+                            </div>
+                        </div>
+                    )}
+                </div>
+                <div className="flex gap-3 justify-center mt-6">
+                    <button onClick={() => setScreen('MENU')} className="flex items-center gap-1.5 px-4 py-2 bg-slate-500 text-white rounded-lg font-bold hover:bg-slate-600 transition shadow-md text-sm active:translate-y-0.5"><Home size={16} /> Menu</button>
+                    <button onClick={() => startGame(difficulty)} className="flex items-center gap-1.5 px-4 py-2 bg-green-500 text-white rounded-lg font-bold hover:bg-green-600 transition shadow-md text-sm active:translate-y-0.5"><RefreshCw size={16} /> Main Lagi</button>
+                </div>
+            </div>
+        </div>
+      );
+
+      const bgImage = screen === 'MENU' ? "https://i.imgur.com/1qCr8hS.png" : "https://i.imgur.com/9kVC6vZ.png";
+
+      return (
+        <div className="w-full h-screen bg-black flex items-center justify-center overflow-hidden font-sans select-none relative">
+          <div className="relative w-full max-w-[177.78vh] aspect-video bg-black shadow-2xl overflow-hidden">
+            <div className="absolute inset-0 z-0">
+                {screen === 'MENU' ? (
+                   <div className="w-full h-full bg-gradient-to-b from-green-300 via-green-400 to-green-600 animate-pulse-slow"></div>
+                ) : (
+                    <img src="https://i.imgur.com/9kVC6vZ.png" alt="Game Background" className="w-full h-full object-cover" onError={(e) => { e.target.style.display = 'none'; e.target.parentElement.style.backgroundColor = '#90c3d4'; }} />
+                )}
+            </div>
+            <div className="absolute top-4 right-4 z-50 flex flex-col gap-2">
+                <button onClick={() => adjustVolume(0.1)} className="bg-white/50 p-2 rounded-full hover:bg-white text-slate-800 transition-colors"><Volume2 size={24} /></button>
+                <button onClick={() => adjustVolume(-0.1)} className="bg-white/50 p-2 rounded-full hover:bg-white text-slate-800 transition-colors"><Volume1 size={24} /></button>
+            </div>
+            <div className="absolute bottom-4 right-4 z-50"><button onClick={toggleFullScreen} className="bg-white/50 p-2 rounded-full hover:bg-white text-slate-800 transition-colors">{isFullscreen ? <Minimize size={24} /> : <Maximize size={24} />}</button></div>
+            <div className="w-full h-full relative z-10">
+                {screen === 'MENU' && renderMainMenu()}
+                {screen === 'MODE' && renderModeSelect()}
+                {screen === 'TOPIC' && renderTopicSelect()}
+                {screen === 'DIFFICULTY' && renderDifficultySelect()}
+                {screen === 'GAME' && (mode === 'SINGLE' ? renderSingleGame() : renderBattleGame())}
+                {screen === 'GAMEOVER' && renderGameOver()}
+            </div>
+          </div>
+        </div>
+      );
+    }
+    
+    // Main Render
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
